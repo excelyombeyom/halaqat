@@ -95,6 +95,13 @@ font-weight: 700; box-shadow: 0 1px 2px rgba(22, 38, 43, .04);
 .q-homefoot { text-align: center; margin-top: 16px; }
 .q-quick { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .q-quick .q-btn { flex: 1; min-width: 130px; font-size: 14px; }
+.q-backupbar {
+display: block; width: 100%; text-align: center;
+background: var(--q-warn-bg); border: 1px solid var(--q-warn-line); color: var(--q-warn-ink);
+border-radius: 14px; padding: 12px 14px; font-size: 14px; font-weight: 700;
+margin-bottom: 12px; box-shadow: 0 1px 2px rgba(22, 38, 43, .04);
+}
+.q-backupbar:hover { background: #fbedd2; }
 .q-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
 .q-circle-card {
 display: block; width: 100%; text-align: start; background: var(--q-surface);
@@ -400,7 +407,7 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
 const STATUS = { present: 'حاضرة', late: 'متأخرة', absent: 'غايبة' };
 const EMPTY = {
 v: 1,
-settings: { teacher: '', money: { on: false, rate: 0 } },
+settings: { teacher: '', money: { on: false, rate: 0 }, lastBackup: '', startedAt: '' },
 circles: [],
 sessions: [],
 };
@@ -739,10 +746,13 @@ to: Number.isFinite(to) && to > 0 ? Math.min(Math.round(to), 300) : 0,
 };
 };
 function sanitize(raw) {
-const out = { v: 1, settings: { teacher: '', money: { on: false, rate: 0 } }, circles: [], sessions: [] };
+const out = { v: 1, settings: { teacher: '', money: { on: false, rate: 0 }, lastBackup: '', startedAt: '' }, circles: [], sessions: [] };
 if (!raw || typeof raw !== 'object') return out;
 if (raw.settings && typeof raw.settings === 'object') {
 out.settings.teacher = clean(raw.settings.teacher, 60);
+const stamp = (value) => (/^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? String(value) : '');
+out.settings.lastBackup = stamp(raw.settings.lastBackup);
+out.settings.startedAt = stamp(raw.settings.startedAt);
 const money = raw.settings.money;
 if (money && typeof money === 'object') {
 const rate = Number(money.rate);
@@ -1679,7 +1689,12 @@ h('button', { type: 'button', class: 'q-btn primary big', onclick: api.newCircle
 h('div', { class: 'q-homefoot' },
 h('button', { type: 'button', class: 'q-link', onclick: api.settings }, 'إعدادات')));
 }
+const backupDue = api.backupDueDays();
 return h('div', null,
+backupDue
+? h('button', { type: 'button', class: 'q-backupbar', onclick: api.downloadBackup },
+'عدّى أسبوع من غير نسخة احتياطية — اضغطي هنا')
+: null,
 h('div', { class: 'q-hero' },
 h('h1', null, 'حلقاتي'),
 h('p', null, 'دلوقتي: ' + Q.monthLabel(month))),
@@ -2088,6 +2103,7 @@ return Q.EMPTY;
 }
 }
 function persist(next) {
+if (!next.settings.startedAt) next.settings.startedAt = Q.todayISO();
 try {
 localStorage.setItem(KEY, JSON.stringify(next));
 status = 'saved';
@@ -2468,7 +2484,19 @@ return JSON.stringify(store);
 downloadBackup() {
 const blob = new Blob([JSON.stringify(store, null, 1)], { type: 'application/json' });
 download(blob, 'halaqat-backup-' + Q.todayISO() + '.json');
+const next = { ...store, settings: { ...store.settings, lastBackup: Q.todayISO() } };
+store = Q.sanitize(next);
+persist(store);
 flash('النسخة نزلت ✓');
+},
+backupDueDays() {
+const from = store.settings.lastBackup || store.settings.startedAt;
+if (!from) return null;
+const then = Q.parseISO(from);
+if (!then) return null;
+const today = Q.parseISO(Q.todayISO());
+const days = Math.round((today.getTime() - then.getTime()) / 86400000);
+return days >= 7 ? days : null;
 },
 readBackupFile(file) {
 if (!file) return;

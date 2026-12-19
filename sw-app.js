@@ -1,5 +1,5 @@
 // كاش كامل للتطبيق: بيفتح ويشتغل من غير نت، حتى بعد ما المتصفح يتقفل ويتفتح تاني.
-const CACHE = 'halaqat-app-v1';
+const CACHE = 'halaqat-app-v2';
 
 const ASSETS = [
     './app.html',
